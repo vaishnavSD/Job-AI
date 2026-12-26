@@ -14,11 +14,13 @@ Open **http://localhost:3000** in your browser. Leave the terminal running.
 
 ## Cloudflare frontend + local backend (v0.3)
 
+**Live frontend:** [JobPilot AI](https://jobpilot-ai.22-vaishnav-dhanwate.workers.dev/)
+
 The `public/` directory can be hosted as **Cloudflare Workers Static Assets**. Only HTML, CSS and JS are published. The Node server, your profile, resumes, job records and scheduler remain on your PC. No public backend tunnel is needed.
 
 1. Clone or update the GitHub project on your own computer.
 2. Install Node.js 22+ and open a terminal in the project directory. If you don't have a `.env` file, copy `.env.example` to `.env` (Windows PowerShell: `Copy-Item .env.example .env`; macOS/Linux: `cp .env.example .env`).
-3. Set `JOBPILOT_FRONTEND_ORIGIN` in `.env` to your exact Cloudflare website origin, e.g. `https://jobpilot-ai.example.workers.dev` (no trailing slash). Keep `PORT=3000`.
+3. Set `JOBPILOT_FRONTEND_ORIGIN` in `.env` to your exact Cloudflare website origin, `https://jobpilot-ai.22-vaishnav-dhanwate.workers.dev` (no trailing slash). Keep `PORT=3000`.
 4. Run `node --env-file=.env server.mjs`. The terminal prints a private connection token if you haven't provided `JOBPILOT_LOCAL_TOKEN`. Optional: generate a persistent token locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and save it **only** to your local `.env`.
 5. Open the deployed Cloudflare website in a browser **on the same computer** and paste the token. Allow local network access if your browser prompts. Keep the backend terminal running.
 6. If the browser doesn't permit HTTPS-to-loopback requests or the local network permission is blocked, use `http://localhost:3000` instead. The hosted frontend cannot connect to another device's loopback address. PDF downloads are authenticated and performed locally.
