@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sections,clean,safeUrl,makeJobKey,match,tailor,buildResume,snapshot,collect} from './engine.mjs';
@@ -23,6 +23,20 @@ for(const a of state.applications.filter(a=>a.status==='Submitting')){
 }
 await save();
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const hostedOrigin=process.env.JOBPILOT_FRONTEND_ORIGIN?.trim()||'';
+if(hostedOrigin){
+  let u;
+  try{u=new URL(hostedOrigin)}catch{throw Error('JOBPILOT_FRONTEND_ORIGIN must be an exact HTTPS origin')}
+  if(u.protocol!=='https:'||u.origin!==hostedOrigin||u.username||u.password)throw Error('JOBPILOT_FRONTEND_ORIGIN must be an exact HTTPS origin without a trailing slash');
+}
+const configuredToken=process.env.JOBPILOT_LOCAL_TOKEN?.trim();
+if(configuredToken&&(configuredToken.length<32||configuredToken.length>512||!/^[-_a-zA-Z0-9]+$/.test(configuredToken)))throw Error('JOBPILOT_LOCAL_TOKEN must be a random 32+ character alphanumeric token');
+const token=hostedOrigin?(configuredToken||randomBytes(32).toString('hex')):'';
+function validToken(header){
+  const received=Buffer.from(String(header||'')),expected=Buffer.from('Bearer '+token);
+  return received.length===expected.length&&timingSafeEqual(received,expected);
+}
+
 const get=(arr,key)=>{const x=arr.find(r=>r.id===key);if(!x)throw fail('Record not found',404);return x};
 const limited=(v,min,max,d)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Math.round(Number(v)))):d;
 function currentPosting(a){
@@ -127,9 +141,30 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   try{const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
-    // Local-only website: reject cross-origin write attempts and DNS rebinding.
+    // Bind to loopback only. Hosted frontend can access APIs only via an exact HTTPS origin and bearer token.
     if(!/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(req.headers.host||''))throw fail('Local access only',403);
-    if(!['GET','HEAD'].includes(m)&&((req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)||!String(req.headers['content-type']||'').startsWith('application/json')))throw fail('Origin or content type rejected',403);
+    const origin=req.headers.origin;
+    const localOrigin='http://'+req.headers.host;
+    const remote=!!hostedOrigin&&origin===hostedOrigin;
+    if(p.startsWith('/api/'))res.setHeader('Cache-Control','no-store');
+    if(origin&&origin!==localOrigin&&!remote)throw fail('Origin rejected',403);
+    if(remote){
+      if(!p.startsWith('/api/'))throw fail('Hosted origin may access API routes only',403);
+      res.setHeader('Access-Control-Allow-Origin',hostedOrigin);
+      res.setHeader('Vary','Origin, Access-Control-Request-Headers, Access-Control-Request-Private-Network');
+      res.setHeader('Access-Control-Expose-Headers','Content-Disposition');
+      if(m==='OPTIONS'){
+        const method=req.headers['access-control-request-method'];
+        const headers=String(req.headers['access-control-request-headers']||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+        if(!['GET','POST'].includes(method)||headers.some(x=>!['authorization','content-type'].includes(x)))throw fail('Preflight rejected',403);
+        res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
+        if(req.headers['access-control-request-private-network']==='true')res.setHeader('Access-Control-Allow-Private-Network','true');
+        res.writeHead(204);return res.end();
+      }
+      if(!validToken(req.headers.authorization))throw fail('Incorrect or missing local connection token',401);
+    }
+    if(!['GET','HEAD'].includes(m)&&!String(req.headers['content-type']||'').startsWith('application/json'))throw fail('Content type rejected',403);
     if(m==='GET'&&files[p]){const file=files[p];res.writeHead(200,{'Content-Type':types[path.extname(file)]});return res.end(await readFile(path.join(root,'public',file)))}
     if(m==='GET'&&p==='/api/state')return response(res,publicState());
     let q=p.match(/^\/api\/applications\/([^/]+)\/pdf$/);if(m==='GET'&&q)return pdfResponse(res,get(state.applications,q[1]).resume);
@@ -153,4 +188,4 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){response(res,{error:e.status?e.message:'Request failed: '+e.message},e.status||500)}
 });
 const interval=setInterval(async()=>{try{if(state.settings.autoPrepare&&(!state.lastSync||Date.now()-Date.parse(state.lastSync)>=state.settings.intervalMinutes*60_000)){await sync();await runAutomation()}}catch(e){log('Automation stopped: '+e.message);await save()}},60_000);interval.unref();
-const port=Number(process.env.PORT)||3000;server.listen(port,'127.0.0.1',()=>console.log('JobPilot AI at http://localhost:'+port));
+const port=Number(process.env.PORT)||3000;server.listen(port,'127.0.0.1',()=>{console.log('JobPilot AI at http://localhost:'+port);if(hostedOrigin){console.log('Authorized hosted frontend: '+hostedOrigin);console.log(configuredToken?'Use your configured JOBPILOT_LOCAL_TOKEN to connect.':'Local connection token: '+token);console.log('Keep the local connection token private. The backend is bound to loopback only.')}});

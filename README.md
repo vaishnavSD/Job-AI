@@ -12,6 +12,21 @@ npm start
 
 Open **http://localhost:3000** in your browser. Leave the terminal running.
 
+## Cloudflare frontend + local backend (v0.3)
+
+The `public/` directory can be hosted as **Cloudflare Workers Static Assets**. Only HTML, CSS and JS are published. The Node server, your profile, resumes, job records and scheduler remain on your PC. No public backend tunnel is needed.
+
+1. Clone or update the GitHub project on your own computer.
+2. Install Node.js 22+ and open a terminal in the project directory. If you don't have a `.env` file, copy `.env.example` to `.env` (Windows PowerShell: `Copy-Item .env.example .env`; macOS/Linux: `cp .env.example .env`).
+3. Set `JOBPILOT_FRONTEND_ORIGIN` in `.env` to your exact Cloudflare website origin, e.g. `https://jobpilot-ai.example.workers.dev` (no trailing slash). Keep `PORT=3000`.
+4. Run `node --env-file=.env server.mjs`. The terminal prints a private connection token if you haven't provided `JOBPILOT_LOCAL_TOKEN`. Optional: generate a persistent token locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and save it **only** to your local `.env`.
+5. Open the deployed Cloudflare website in a browser **on the same computer** and paste the token. Allow local network access if your browser prompts. Keep the backend terminal running.
+6. If the browser doesn't permit HTTPS-to-loopback requests or the local network permission is blocked, use `http://localhost:3000` instead. The hosted frontend cannot connect to another device's loopback address. PDF downloads are authenticated and performed locally.
+
+The backend allows the exact configured HTTPS frontend origin only, requires a bearer token on cross-origin API requests, and binds to loopback. Never expose its port on the internet or upload `.env` or `data/` to Cloudflare. Closing/disconnecting the frontend does not stop the local scheduler; disable automation separately or stop the local server.
+
+For deploying/redeploying the frontend manually, use Cloudflare's dashboard **Workers & Pages → Create → Upload static assets**, or the direct upload API with the files in `public/`. Do not deploy the repository root or Node backend.
+
 ## 2. Set up your profile and resumes
 
 1. Open **My profile**. Enter your name, email and professional summary. Add skills, education, experience, internships, projects, certificates and other records. Save.
