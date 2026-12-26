@@ -54,13 +54,33 @@ node --env-file=.env server.mjs
 
 The key is used only on the server. The job description and resume facts are sent to OpenAI, which returns a ranking of existing record IDs; the engine ignores unrecognized IDs. Contact fields are excluded from the request, but avoid putting sensitive details into profile fact descriptions. API charges may apply. If the request fails, the app uses local ranking.
 
-## 6. Automatic preparation
+## 6. Automatic preparation and submission
 
 Open **Automation settings**, enable scheduled job sync and resume preparation, set target roles, location, match threshold, interval and daily limit, then save.
 
 While the server is running, the scheduler imports jobs and prepares a separate PDF for matching, not-yet-recorded jobs. Review the ready applications in the studio.
 
-**Version 0.1 does not automatically submit applications.** Greenhouse and Lever public listing APIs do not grant a personal applicant unrestricted application submission access. An authorized submission integration, employer-form eligibility validation and confirmation handling are future work. No scraping, CAPTCHA bypass or stored platform passwords are used.
+### Authorized automatic submission (v0.2)
+
+JobPilot supports the authenticated **Greenhouse Job Board** and **Lever Postings** submission APIs. Public listing access is not submission permission; a key issued by the employer or its authorized administrator is required. Normal job-seeker accounts do not provide these API keys. Do not use credentials obtained without permission.
+
+1. Copy `.env.example` to `.env`. Configure `JOBPILOT_AUTHORIZED_BOARDS` as a JSON array. Example (placeholders only):
+
+   ```dotenv
+   JOBPILOT_AUTHORIZED_BOARDS='[{"platform":"Greenhouse","board":"company-slug","key":"AUTHORIZED_KEY","authorized":true,"scheduled":true,"approvedPostings":["123456"]},{"platform":"Lever","board":"another-company","key":"AUTHORIZED_KEY","authorized":true,"scheduled":true,"approvedPostings":["posting-id"]}]'
+   ```
+
+   Obtain the exact posting IDs from the employer's published URLs or API. Only list postings for which you have checked the job eligibility, the applicant's details, the employer's consent requirements and form fields. For Lever, the employer must confirm the posting accepts name, email, optional phone and PDF without extra required data or consent. Do not allowlist postings with additional forms. Both API integrations currently support global endpoints only.
+
+2. Start with `node --env-file=.env server.mjs`. Connect and sync the corresponding boards in **Job platforms**.
+3. **One-click submission:** prepare a resume, review the job and exact PDF in **Application studio**, confirm the declaration and click **Submit automatically**. Greenhouse checks the live form and refuses extra or required unsupported fields; Lever is limited to explicitly allowlisted, administrator-verified postings.
+4. **Scheduled automatic submission:** enable both preparation and submission in **Automation settings**, enter target job titles, set daily limits and confirm authorization. With `scheduled:true` and exact `approvedPostings` configured, matching automatically prepared applications are sent without another click. Use **Run automation now** to start a run. Stop by disabling automatic submission (an already-started network request cannot be recalled).
+5. View status and the exact saved PDF in **My applications**. A verified API acceptance marks the application Applied; an uncertain response is Unverified. A failure or ambiguous response is never automatically retried. Verify the employer portal or confirmation email before any further application.
+
+Credentials remain server-side and are neither returned to the website nor saved to the database. Each submission attempt is persisted before sending and the associated PDF is locked. A server restart during a submission records an unverified outcome. Unsupported questions and consent requirements must be completed on the employer website. LinkedIn, Naukri, Indeed and other sites remain manual; no CAPTCHA bypass or scraping is used.
+
+**Live submission is not verified here**: tests mock both providers and do not submit real applications. Without an employer-authorized key you can still prepare resumes automatically and apply manually.
+
 
 ## 7. Data and testing
 
@@ -77,6 +97,7 @@ While the server is running, the scheduler imports jobs and prepares a separate 
 JobPilot-AI/
   server.mjs        Local API, storage and scheduler
   engine.mjs        Job feeds, matching, AI ranking and PDF snapshots
+  submission.mjs    Authorized Greenhouse/Lever submission adapters
   public/           Single website (dashboard, profile, resumes, jobs, studio)
   test/             Engine and end-to-end API tests
   .env.example      Optional server configuration
