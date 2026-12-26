@@ -44,6 +44,8 @@ Open **Job platforms** and add companies from Greenhouse or Lever. Enter a compa
 | Greenhouse | `https://boards.greenhouse.io/company-slug` | `company-slug` |
 | Lever | `https://jobs.lever.co/company-slug` | `company-slug` |
 
+Use **Connect all boards** in the Recommended software hiring boards section to connect six verified public company boards (DeepIntent, Lynx Analytics, NiCE, Entrata, Zimperium and Cin7). Connecting only adds sources; it does not send applications. These boards include roles at different experience levels, so review requirements before applying.
+
 Click **Sync jobs** to import listings. Real company slugs can be found on their careers pages. Public feeds can change or fail; per-source errors are shown on the platform page.
 
 For LinkedIn, Naukri, Indeed or another site, open **Discover jobs → Import a job from any platform** and paste the job title, employer, description and original application URL.
